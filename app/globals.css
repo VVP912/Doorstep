@@ -355,3 +355,14 @@ a.badge { text-decoration: none; color: var(--gold); }
 .report .qs { color: #2a2840; }
 .report .addr { color: #2a2840; }
 .hint-fast { display: inline-block; margin-top: 6px; font-size: 12px; font-weight: 600; color: #1d7a4c; background: #dff5e8; padding: 3px 8px; border-radius: 99px; }
+
+/* section score badges */
+.report .section-title { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.sbadge { margin-left: auto; font-family: 'Orbitron', var(--font); font-size: 13px; font-weight: 700; padding: 4px 9px; border-radius: 99px; white-space: nowrap; letter-spacing: 0; }
+.sbadge i { font-style: normal; font-size: 10px; opacity: .65; margin-left: 1px; }
+.sbadge.hi { background: #d4f3e2; color: #146b3f; }
+.sbadge.mid { background: #fbefc4; color: #7a5a00; }
+.sbadge.lo { background: #fbd9df; color: #a3203a; }
+.c-min .sbadge { margin-left: 8px; font-size: 11px; padding: 2px 7px; }
+.c-min { display: inline-flex; align-items: center; }
+.section-title .section-title { margin: 0; }

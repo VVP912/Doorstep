@@ -18,31 +18,60 @@ Deposit: 7 weeks. Council tax: ask agent. Viewings highly recommended — won't 
 
 const STEPS = ['Reading the listing…', 'Finding it on the map…', 'Checking your commutes on TfL…', 'Hunting for red flags…', 'Writing your viewing questions…'];
 
-// Upgrade flats saved before rent was normalised: work out the monthly total
-// (per-room price × bedrooms) and recompute the value + overall scores.
+// Bring saved flats up to date: monthly totals, whole-property benchmark,
+// current weights (Proximity 40 · Value 25 · Safety 15 · Transport 10 · Listing 10).
 const W = { commute: 0.4, value: 0.25, safety: 0.15, transport: 0.1, listing: 0.1 };
+const LABELS = { commute: 'Proximity', value: 'Value for area', safety: 'Safety', transport: 'Transport links', listing: 'Listing & terms' };
+const clamp10 = (x) => Math.round(Math.max(0, Math.min(10, x)) * 10) / 10;
 function migrate(r) {
   const L = r?.listing;
-  if (!L || L.total_pcm != null || !L.price_pcm) return r;
+  if (!L || r._v >= 2) return r;
   const beds = Number(L.bedrooms) || 1;
   const text = [L.price_text, L.property_type, L.description, ...(L.key_features || [])].join(' ').toLowerCase();
-  const saysPerRoom = /per room|per person|pppw|pppm|each room|per bedroom|price per|room in|house ?share/.test(text);
-  const bench = r.scores?.benchmark;
-  const implausiblyCheap = beds >= 2 && bench && L.price_pcm < 0.45 * bench;
-  const perRoom = beds >= 2 && (saysPerRoom || implausiblyCheap);
-  const total = Math.round(perRoom ? L.price_pcm * beds : L.price_pcm);
-  const listing = { ...L, price_basis: perRoom ? 'per_room' : 'whole_property', total_pcm: total, per_room_pcm: Math.round(total / beds) };
-  let scores = r.scores;
-  if (scores?.parts && bench) {
-    const ratio = total / bench;
-    const v = Math.round(Math.max(0, Math.min(10, 10 - (ratio - 0.8) * 12.5)) * 10) / 10;
-    const pct = Math.round((ratio - 1) * 100);
-    const parts = scores.parts.map((p) => (p.key === 'value' ? { ...p, score: v, reason: `£${total.toLocaleString('en-GB')}/month total vs ~£${bench.toLocaleString('en-GB')} typical (${pct > 0 ? '+' : ''}${pct}%)` } : p));
-    let sum = 0, w = 0;
-    for (const p of parts) if (p.score != null) { const wt = W[p.key] ?? p.weight ?? 0; sum += p.score * wt; w += wt; }
-    scores = { ...scores, parts, overall: w ? Math.round((sum / w) * 10) / 10 : scores.overall };
+  let bench = r.scores?.benchmark || null;
+  let perRoom = L.price_basis === 'per_room' || L.price_basis === 'per_person';
+  if (!L.price_basis) {
+    const says = /per room|per person|pppw|pppm|each room|per bedroom|room in|house ?share|flat ?share/.test(text);
+    perRoom = beds >= 2 && (says || (bench && L.price_pcm < 0.45 * bench));
   }
-  return { ...r, listing, scores, analysis: { ...r.analysis, score: scores?.overall ?? r.analysis?.score } };
+  const listed = Number(L.price_pcm) || null;
+  const total = listed ? Math.round(perRoom ? listed * beds : listed) : L.total_pcm ?? null;
+  const perRoomPcm = total ? Math.round(total / beds) : null;
+  if (bench && perRoom && beds > 1 && perRoomPcm && bench < 1.8 * perRoomPcm) bench = bench * beds;
+  const listing = { ...L, price_basis: perRoom ? 'per_room' : L.price_basis || 'whole_property', total_pcm: total, per_room_pcm: perRoomPcm };
+  let scores = r.scores;
+  if (scores?.parts) {
+    const old = Object.fromEntries(scores.parts.map((p) => [p.key, p]));
+    const parts = Object.keys(W).map((k) => ({ key: k, label: LABELS[k], weight: W[k], score: old[k]?.score ?? null, reason: old[k]?.reason || '' }));
+    const v = parts.find((p) => p.key === 'value');
+    if (bench && total) {
+      const ratio = total / bench;
+      const pct = Math.round((ratio - 1) * 100);
+      v.score = clamp10(10 - (ratio - 0.8) * 12.5);
+      v.reason = `£${total.toLocaleString('en-GB')}/month total vs ~£${Math.round(bench).toLocaleString('en-GB')} typical for the whole place (${pct > 0 ? '+' : ''}${pct}%)`;
+    }
+    const sf = parts.find((p) => p.key === 'safety');
+    if (sf.score == null) sf.reason = 'Re-check this flat to add crime data';
+    let sum = 0, w = 0;
+    for (const p of parts) if (p.score != null) { sum += p.score * p.weight; w += p.weight; }
+    scores = { ...scores, parts, weights: W, benchmark: bench, overall: w ? Math.round((sum / w) * 10) / 10 : scores.overall };
+  }
+  return { ...r, _v: 2, listing, scores, analysis: { ...r.analysis, score: scores?.overall ?? r.analysis?.score } };
+}
+
+// A score for every section.
+const partScore = (r, k) => r?.scores?.parts?.find((p) => p.key === k)?.score ?? null;
+const tripScore = (c) => {
+  const best = Math.min(...[c.minutes, c.walkMinutes, c.cycleMinutes].filter(Number.isFinite));
+  return Number.isFinite(best) ? clamp10(10 - (best - 20) / 4) : null;
+};
+const shopScore = (list) => (list == null ? null : !list.length ? 2 : clamp10(10 - (list[0].walk - 3) * 0.7));
+const flagScore = (n) => clamp10(10 - n * 2);
+
+function ScoreBadge({ s, title }) {
+  if (s == null) return null;
+  const tone = s >= 7.5 ? 'hi' : s >= 5 ? 'mid' : 'lo';
+  return <span className={`sbadge ${tone}`} title={title}>{Number(s).toFixed(1)}<i>/10</i></span>;
 }
 
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
@@ -138,6 +167,7 @@ export default function Home() {
       });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || 'Something went wrong');
+      j._v = 2;
       setResult(j);
       const h = [j, ...history.filter((x) => x.id !== j.id)].slice(0, 8);
       setHistory(h); save('doorstep:history', h);
@@ -365,11 +395,11 @@ function Report({ r, copied, setCopied, onClose, onJourney }) {
         📍 {L.address || 'Address not given'}
         {r.location.precision === 'area' && <span className="muted small"> (approximate: listing only gives the area)</span>}
       </div>
-      <div className="block c-cream"><div className="section-title">The verdict</div><p className="reason" style={{ margin: 0 }}>{A.summary}</p></div>
+      <div className="block c-cream"><div className="section-title">The verdict <ScoreBadge s={r.scores?.overall ?? A.score} title="Overall" /></div><p className="reason" style={{ margin: 0 }}>{A.summary}</p></div>
 
       {r.scores?.parts && (
         <div className="block c-lilac">
-          <div className="section-title">How it scores</div>
+          <div className="section-title">How it scores <ScoreBadge s={r.scores?.overall} title="Overall" /></div>
           {r.scores.parts.map((p) => (
             <div className="part" key={p.key}>
               <div className="part-top">
@@ -387,7 +417,7 @@ function Report({ r, copied, setCopied, onClose, onJourney }) {
 
       {r.commutes.length > 0 && (
         <div className="block c-sky">
-          <div className="section-title">Your commutes <span className="muted small">· weekday, arriving 8:45</span></div>
+          <div className="section-title">Your commutes <span className="muted small">· weekday, arriving 8:45</span> <ScoreBadge s={partScore(r, 'commute')} title="Proximity" /></div>
           {r.commutes.map((c, i) => <TripRow key={c.label} c={c} i={i} maxMin={maxMin} />)}
           {A.commute_take && <p className="muted small" style={{ margin: '6px 0 0' }}>{A.commute_take}</p>}
         </div>
@@ -397,7 +427,7 @@ function Report({ r, copied, setCopied, onClose, onJourney }) {
 
       {r.stations?.length > 0 && (
         <div className="block c-periwinkle">
-          <div className="section-title">Nearest stations</div>
+          <div className="section-title">Nearest stations <ScoreBadge s={partScore(r, 'transport')} title="Transport links" /></div>
           {r.stations.map((s) => (
             <div className="station" key={s.name}><b>{s.name}</b><span className="muted small">{s.walk} min walk · {s.lines.join(', ')}</span></div>
           ))}
@@ -406,7 +436,7 @@ function Report({ r, copied, setCopied, onClose, onJourney }) {
 
       {r.crime && (
         <div className="block c-peach">
-          <div className="section-title">Crime nearby <span className="muted small">· police.uk</span></div>
+          <div className="section-title">Crime nearby <span className="muted small">· police.uk</span> <ScoreBadge s={partScore(r, 'safety')} title="Safety" /></div>
           <div className="crime-row">
             <div className="stat"><b>{r.crime.total.toLocaleString('en-GB')}</b><span>crimes within {r.crime.radius}{r.crime.month ? `, ${new Date(r.crime.month + '-01').toLocaleString('en-GB', { month: 'short', year: 'numeric' })}` : ''}</span></div>
             <div className="stat"><b>{r.crime.violent.toLocaleString('en-GB')}</b><span>violence, robbery, weapons</span></div>
@@ -420,7 +450,7 @@ function Report({ r, copied, setCopied, onClose, onJourney }) {
 
       {r.supermarkets !== undefined && (
         <div className="block c-mint">
-          <div className="section-title">Nearest supermarkets</div>
+          <div className="section-title">Nearest supermarkets <ScoreBadge s={shopScore(r.supermarkets)} title="Shops nearby" /></div>
           {r.supermarkets == null ? <div className="muted small">Couldn’t load shop data just now.</div> : r.supermarkets.length ? r.supermarkets.map((m) => (
             <div className="station shop" key={m.name + m.lat}>
               <span className="shop-dot" />
@@ -433,7 +463,7 @@ function Report({ r, copied, setCopied, onClose, onJourney }) {
 
       {A.price_check && (
         <div className={`price ${priceClass}`}>
-          <div className="section-title">Price check</div>
+          <div className="section-title">Price check <ScoreBadge s={partScore(r, 'value')} title="Value for area" /></div>
           <b>{A.price_check.label}</b>
           <span>{A.price_check.detail}</span>
         </div>
@@ -441,7 +471,7 @@ function Report({ r, copied, setCopied, onClose, onJourney }) {
 
       {A.red_flags?.length > 0 && (
         <div className="block c-rose">
-          <div className="section-title">Red flags</div>
+          <div className="section-title">Red flags <ScoreBadge s={partScore(r, 'listing') ?? flagScore(A.red_flags.length)} title="Listing & terms" /></div>
           {A.red_flags.map((f) => (
             <div className="flag bad" key={f.title}><b>{f.title}</b><span>{f.detail}</span></div>
           ))}
@@ -449,7 +479,7 @@ function Report({ r, copied, setCopied, onClose, onJourney }) {
       )}
       {A.good_signs?.length > 0 && (
         <div className="block c-green">
-          <div className="section-title">Good signs</div>
+          <div className="section-title">Good signs <ScoreBadge s={clamp10(5 + A.good_signs.length * 1.7)} title="Positives" /></div>
           {A.good_signs.map((f) => (
             <div className="flag good" key={f.title}><b>{f.title}</b><span>{f.detail}</span></div>
           ))}
@@ -481,7 +511,7 @@ function TripRow({ c, i, maxMin }) {
     <div className="commute">
       <span className="swatch" style={{ background: c.color, color: c.color }} />
       <div className="c-main">
-        <div className="c-top"><b>{c.label}</b><span className="c-min">{c.minutes} min</span></div>
+        <div className="c-top"><b>{c.label}</b><span className="c-min">{c.minutes} min <ScoreBadge s={tripScore(c)} title="Journey score" /></span></div>
         <div className="bar"><i style={{ width: `${Math.min(100, (c.minutes / maxMin) * 100)}%`, background: c.color, animationDelay: `${i * 80}ms` }} /></div>
         <div className="muted small">{c.route}{c.fare ? ` · £${c.fare.toFixed(2)}` : ''}{c.source === 'estimate' ? ' (TfL unavailable, estimate)' : ''}</div>
         {Number.isFinite(c.walkMinutes) && c.walkMinutes + 3 < c.minutes && <div className="hint-fast">Walking is quicker: {c.walkMinutes} min</div>}

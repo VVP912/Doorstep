@@ -55,6 +55,8 @@ Reply with ONLY JSON:
  "questions": ["specific question to ask at the viewing"]                 // 4-6
 }}`;
 
+const beds_cap = (L) => Math.max(2.5, (Number(L.bedrooms) || 1) * 1.2);
+
 function err(message, status = 400) {
   return Response.json({ error: message }, { status });
 }
@@ -165,7 +167,13 @@ COMMUTES (weekday, arriving 8:45): ${commutes.map((c) => `${c.label}: ${c.minute
   // 6. Structured score (computed here, not by the model)
   const anchorUsed = anchor || LONDON_AVERAGE;
   let benchmark = Number(analysis.benchmark_pcm) || null;
-  if (benchmark) benchmark = Math.round(Math.max(0.35 * anchorUsed, Math.min(2.5 * anchorUsed, benchmark)));
+  {
+    const perRoomListing = listing.price_basis === 'per_room' || listing.price_basis === 'per_person';
+    const beds = Number(listing.bedrooms) || 1;
+    // Guard: if the model benchmarked a single room, scale it up to the whole property.
+    if (benchmark && perRoomListing && beds > 1 && listing.per_room_pcm && benchmark < 1.8 * listing.per_room_pcm) benchmark *= beds;
+  }
+  if (benchmark) benchmark = Math.round(Math.max(0.35 * anchorUsed, Math.min(beds_cap(listing) * anchorUsed, benchmark)));
   const price = Number(listing.total_pcm) || Number(listing.price_pcm) || null;
   const v = valueScore(price, benchmark);
   const c = commuteScore(commutes);
