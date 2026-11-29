@@ -5,7 +5,9 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
 const brief = (r) => ({
-  price: r.listing?.price_text || r.listing?.price_pcm,
+  total_rent_pcm: r.listing?.total_pcm ?? r.listing?.price_pcm,
+  per_room_pcm: r.listing?.per_room_pcm,
+  listed_as: r.listing?.price_text,
   beds: r.listing?.bedrooms,
   type: r.listing?.property_type,
   address: r.listing?.address,

@@ -16,8 +16,9 @@ const EXTRACT_SYSTEM = `You extract UK rental listing details. Reply with ONLY a
 {
  "address": string|null,          // most specific address in the listing, e.g. "Leighton Road, London NW5"
  "postcode": string|null,         // full postcode if present, else outcode (e.g. "NW5"), else null
- "price_pcm": number|null,        // monthly rent in GBP; convert weekly with ×52/12
+ "price_pcm": number|null,        // monthly rent in GBP AS LISTED; convert weekly with ×52/12
  "price_text": string|null,       // as written, e.g. "£2,450 pcm"
+ "price_basis": "whole_property"|"per_room"|"per_person"|null,  // is the listed price for the whole home, or for each room/person (common in student and house-share listings)?
  "bedrooms": number|null, "bathrooms": number|null,
  "property_type": string|null,    // e.g. "Flat", "Room in shared house"
  "furnished": string|null,
@@ -42,7 +43,7 @@ Useful facts you may rely on:
 
 Reply with ONLY JSON:
 {
- "benchmark_pcm": integer,           // typical monthly rent for THIS size and type of home in THIS area (e.g. a 2-bed flat in Kentish Town). Start from the borough average given, then adjust for bedrooms, property type (room in a share is far cheaper), and how premium the neighbourhood is.
+ "benchmark_pcm": integer,           // typical TOTAL monthly rent for the WHOLE property of this size and type in THIS area (compare against total_pcm, not the per-room price) (e.g. a 2-bed flat in Kentish Town). Start from the borough average given, then adjust for bedrooms, property type (room in a share is far cheaper), and how premium the neighbourhood is.
  "benchmark_note": "short phrase, e.g. 'typical 2-bed flat in Kentish Town'",
  "listing_score": 0-10 integer,      // listing quality & transparency ONLY: deposit legality, missing key info (bills, council tax, EPC, availability), euphemisms, condition signals. 10 = clear, complete, fair terms.
  "listing_reason": "one short sentence explaining the listing score",
@@ -91,6 +92,15 @@ export async function POST(req) {
   } catch (e) {
     console.error(e);
     return err('Couldn’t read that listing — try pasting the text.', 502);
+  }
+
+  // Normalise rent: always know the total for the whole property and the per-room figure.
+  {
+    const listed = Number(listing.price_pcm) || null;
+    const beds = Number(listing.bedrooms) || null;
+    const perRoom = listing.price_basis === 'per_room' || listing.price_basis === 'per_person';
+    listing.total_pcm = listed ? Math.round(perRoom && beds ? listed * beds : listed) : null;
+    listing.per_room_pcm = listing.total_pcm && beds ? Math.round(listing.total_pcm / beds) : null;
   }
 
   // 3. Locate
@@ -156,7 +166,7 @@ COMMUTES (weekday, arriving 8:45): ${commutes.map((c) => `${c.label}: ${c.minute
   const anchorUsed = anchor || LONDON_AVERAGE;
   let benchmark = Number(analysis.benchmark_pcm) || null;
   if (benchmark) benchmark = Math.round(Math.max(0.35 * anchorUsed, Math.min(2.5 * anchorUsed, benchmark)));
-  const price = Number(listing.price_pcm) || null;
+  const price = Number(listing.total_pcm) || Number(listing.price_pcm) || null;
   const v = valueScore(price, benchmark);
   const c = commuteScore(commutes);
   const t = transportScore(stations);
@@ -172,7 +182,7 @@ COMMUTES (weekday, arriving 8:45): ${commutes.map((c) => `${c.label}: ${c.minute
       { key: 'commute', label: 'Proximity', score: parts.commute, weight: WEIGHTS.commute,
         reason: c ? `Average ${c.avg} min to your places (fastest way for each)` : 'Add your places to score proximity' },
       { key: 'value', label: 'Value for area', score: parts.value, weight: WEIGHTS.value,
-        reason: v ? `£${price.toLocaleString('en-GB')} vs ~£${benchmark.toLocaleString('en-GB')} for a ${analysis.benchmark_note || 'similar home nearby'} (${pct > 0 ? '+' : ''}${pct}%)` : 'No price found in the listing' },
+        reason: v ? `£${price.toLocaleString('en-GB')}/month total vs ~£${benchmark.toLocaleString('en-GB')} for a ${analysis.benchmark_note || 'similar home nearby'} (${pct > 0 ? '+' : ''}${pct}%)` : 'No price found in the listing' },
       { key: 'safety', label: 'Safety', score: parts.safety, weight: WEIGHTS.safety,
         reason: crime ? `${crime.total.toLocaleString('en-GB')} crimes reported within ${crime.radius}${crime.month ? ` in ${new Date(crime.month + '-01').toLocaleString('en-GB', { month: 'long', year: 'numeric' })}` : ''} · ${crime.violent} violent` : 'Crime data unavailable' },
       { key: 'transport', label: 'Transport links', score: parts.transport, weight: WEIGHTS.transport,

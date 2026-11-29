@@ -35,6 +35,15 @@ async function resizeImage(file) {
 }
 
 const money = (n) => (n ? `£${Math.round(n).toLocaleString('en-GB')}` : null);
+const totalRent = (L = {}) => L.total_pcm ?? L.price_pcm ?? null;
+const rentTitle = (L = {}) => (totalRent(L) ? `${money(totalRent(L))} pcm` : L.price_text || 'Price not listed');
+const rentSub = (L = {}) => {
+  const per = L.per_room_pcm;
+  const isPerRoom = L.price_basis === 'per_room' || L.price_basis === 'per_person';
+  if (isPerRoom && per) return `total · ${money(per)}/room × ${L.bedrooms}`;
+  if (per && L.bedrooms > 1) return `total · ${money(per)}/room`;
+  return 'total';
+};
 
 export default function Home() {
   const [places, setPlaces] = useState([]);
@@ -138,7 +147,7 @@ export default function Home() {
     () =>
       result && {
         computedAt: result.computedAt + result.id,
-        venue: { lat: result.location.lat, lng: result.location.lng, name: result.listing.price_text || money(result.listing.price_pcm) || 'This flat' },
+        venue: { lat: result.location.lat, lng: result.location.lng, name: totalRent(result.listing) ? `${money(totalRent(result.listing))} pcm` : 'This flat' },
         pois: (result.supermarkets || []).map((m) => ({ name: `${m.name} · ${m.walk}m`, lat: m.lat, lng: m.lng })),
         routes: [...(result.commutes || []), ...(result.extras || [])]
           .filter((c) => c.path?.length > 1)
@@ -227,7 +236,7 @@ export default function Home() {
                 <button className={`hist ${result?.id === h.id ? 'on' : ''}`} onClick={() => { setResult(h); setErr(''); }}>
                   <span className={`score-chip s${Math.round((h.scores?.overall ?? h.analysis?.score ?? 5) / 3.4)}`}>{h.scores?.overall ?? h.analysis?.score ?? '–'}</span>
                   <span className="hist-main">
-                    <b>{h.listing?.price_text || money(h.listing?.price_pcm) || 'Flat'}</b>
+                    <b>{rentTitle(h.listing)} <span className="muted small" style={{ fontWeight: 400 }}>{rentSub(h.listing)}</span></b>
                     <span className="muted small">{[h.listing?.bedrooms && `${h.listing.bedrooms} bed`, h.location?.ward || h.location?.borough].filter(Boolean).join(' · ')}</span>
                   </span>
                 </button>
@@ -250,7 +259,7 @@ export default function Home() {
       {result && !busy && (
         <div className="hud">
           <div className="hud-chip"><span>Score</span><b>{result.scores?.overall ?? result.analysis?.score ?? '–'}<i>/10</i></b></div>
-          <div className="hud-chip"><span>Rent</span><b>{money(result.listing?.price_pcm) || '—'}</b></div>
+          <div className="hud-chip"><span>Rent / month</span><b>{money(totalRent(result.listing)) || '—'}</b></div>
           {result.scores?.parts?.find((p) => p.key === 'safety')?.score != null && (
             <div className="hud-chip"><span>Safety</span><b>{result.scores.parts.find((p) => p.key === 'safety').score.toFixed(1)}<i>/10</i></b></div>
           )}
@@ -318,7 +327,8 @@ function Report({ r, copied, setCopied, onClose, onJourney }) {
         <ScoreRing score={r.scores?.overall ?? A.score} />
         <div>
           <div className="kicker">{A.verdict}</div>
-          <h3>{L.price_text || money(L.price_pcm) || 'Price not listed'}</h3>
+          <h3>{rentTitle(L)}</h3>
+          <div className="muted small">{rentSub(L)}{L.price_text ? ` · listed as ${L.price_text}` : ''}</div>
           <div className="meta">
             {[L.bedrooms && `${L.bedrooms} bed`, L.bathrooms && `${L.bathrooms} bath`, L.property_type, L.furnished].filter(Boolean).join(' · ')}
           </div>
@@ -501,7 +511,8 @@ function Compare({ a, b, onClose }) {
   const longest = (r) => (r.commutes?.length ? Math.max(...r.commutes.map((c) => c.minutes)) : null);
   const rows = [
     ['Overall', (r) => r.scores?.overall, 'high', (v) => `${v}/10`],
-    ['Rent', (r) => r.listing?.price_pcm, 'low', (v) => `£${Math.round(v).toLocaleString('en-GB')}`],
+    ['Rent (total / month)', (r) => totalRent(r.listing), 'low', (v) => `£${Math.round(v).toLocaleString('en-GB')}`],
+    ['Per room', (r) => r.listing?.per_room_pcm, 'low', (v) => `£${Math.round(v).toLocaleString('en-GB')}`],
     ['Proximity', (r) => part(r, 'commute'), 'high', (v) => v.toFixed(1)],
     ['Value for area', (r) => part(r, 'value'), 'high', (v) => v.toFixed(1)],
     ['Safety', (r) => part(r, 'safety'), 'high', (v) => v.toFixed(1)],
@@ -511,7 +522,7 @@ function Compare({ a, b, onClose }) {
     ['Crimes nearby', (r) => r.crime?.total, 'low', (v) => v.toLocaleString('en-GB')],
     ['Nearest shop', (r) => r.supermarkets?.[0]?.walk, 'low', (v) => `${v} min walk`],
   ];
-  const title = (r) => r.listing?.price_text || 'Flat';
+  const title = (r) => rentTitle(r.listing);
   const sub = (r) => [r.listing?.bedrooms && `${r.listing.bedrooms} bed`, r.location?.ward || r.location?.borough].filter(Boolean).join(' · ');
 
   return (
