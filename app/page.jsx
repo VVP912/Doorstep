@@ -70,7 +70,9 @@ const DEFAULTS = {
 const safetyFrom = (crime) => (crime?.total ? clamp10(10 - (Math.log10(crime.total) - Math.log10(150)) * 7) : null);
 function rescore(r) {
   if (!r?.scores?.parts) return r;
-  const parts = r.scores.parts.map((p) => (p.score == null ? { ...p, score: DEFAULTS[p.key]?.[0] ?? 5, reason: DEFAULTS[p.key]?.[1] ?? p.reason, estimated: true } : p));
+  const prox = r.commutes?.length ? proximityPart(r.commutes) : null;
+  const parts0 = r.scores.parts.map((p) => (p.key === 'commute' && prox ? { ...p, score: prox.score, reason: prox.reason, estimated: false } : p));
+  const parts = parts0.map((p) => (p.score == null ? { ...p, score: DEFAULTS[p.key]?.[0] ?? 5, reason: DEFAULTS[p.key]?.[1] ?? p.reason, estimated: true } : p));
   let sum = 0, w = 0;
   for (const p of parts) { const wt = W[p.key] ?? p.weight ?? 0; sum += p.score * wt; w += wt; }
   const overall = w ? Math.round((sum / w) * 10) / 10 : r.scores.overall;
@@ -85,14 +87,16 @@ function withCrime(r, crime) {
   return rescore({ ...r, crime, scores: { ...r.scores, parts } });
 }
 
+// Proximity: public transport or walking (no cycling). ≤10 min → 10 · 30 → 5 · 50 → 0
+function proximityPart(commutes) {
+  const best = commutes.map((c) => Math.min(...[c.minutes, c.walkMinutes].filter(Number.isFinite))).filter(Number.isFinite);
+  if (!best.length) return null;
+  const avg = Math.round(best.reduce((a, b) => a + b, 0) / best.length);
+  return { score: clamp10(10 - (avg - 10) / 4), reason: `Average ${avg} min to your places by tube/bus or on foot` };
+}
 function withCommutes(r, commutes) {
   if (!r?.scores?.parts || !commutes?.length) return r;
-  const best = commutes.map((c) => Math.min(...[c.minutes, c.walkMinutes, c.cycleMinutes].filter(Number.isFinite)));
-  const avg = Math.round(best.reduce((a, b) => a + b, 0) / best.length);
-  const parts = r.scores.parts.map((p) => (p.key === 'commute'
-    ? { ...p, score: clamp10(10 - (avg - 20) / 4), estimated: false, reason: `Average ${avg} min to your places (fastest way for each)` }
-    : p));
-  return rescore({ ...r, commutes, scores: { ...r.scores, parts } });
+  return rescore({ ...r, commutes });
 }
 
 // A score for every section.

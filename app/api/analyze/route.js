@@ -189,7 +189,7 @@ COMMUTES (weekday, arriving 8:45): ${commutes.map((c) => `${c.label}: ${c.minute
     weights: WEIGHTS,
     parts: [
       { key: 'commute', label: 'Proximity', score: parts.commute, weight: WEIGHTS.commute,
-        reason: c ? `Average ${c.avg} min to your places (fastest way for each)` : 'Add your places to score proximity' },
+        reason: c ? `Average ${c.avg} min to your places by tube/bus or on foot` : 'Add your places to score proximity' },
       { key: 'value', label: 'Value for area', score: parts.value, weight: WEIGHTS.value,
         reason: v ? `£${price.toLocaleString('en-GB')}/month total vs ~£${benchmark.toLocaleString('en-GB')} for a ${analysis.benchmark_note || 'similar home nearby'} (${pct > 0 ? '+' : ''}${pct}%)` : 'No price found in the listing' },
       { key: 'safety', label: 'Safety', score: parts.safety, weight: WEIGHTS.safety,
