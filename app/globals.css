@@ -366,3 +366,5 @@ a.badge { text-decoration: none; color: var(--gold); }
 .c-min .sbadge { margin-left: 8px; font-size: 11px; padding: 2px 7px; }
 .c-min { display: inline-flex; align-items: center; }
 .section-title .section-title { margin: 0; }
+.est { font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 6px; background: rgba(29,27,46,.08); color: rgba(29,27,46,.6); margin-left: auto; }
+.est + .part-score { margin-left: 8px !important; }

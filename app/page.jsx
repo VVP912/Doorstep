@@ -59,6 +59,32 @@ function migrate(r) {
   return { ...r, _v: 2, listing, scores, analysis: { ...r.analysis, score: scores?.overall ?? r.analysis?.score } };
 }
 
+// Never leave a score blank: neutral estimates (clearly marked) until real data arrives.
+const DEFAULTS = {
+  commute: [5, 'Add your places to score proximity'],
+  value: [5, 'No clear monthly price in the listing'],
+  safety: [5, 'Crime data unavailable: London-average assumed'],
+  transport: [3, 'No station found within 1.5 km'],
+  listing: [5, 'Not enough detail to judge the listing'],
+};
+const safetyFrom = (crime) => (crime?.total ? clamp10(10 - (Math.log10(crime.total) - Math.log10(150)) * 7) : null);
+function rescore(r) {
+  if (!r?.scores?.parts) return r;
+  const parts = r.scores.parts.map((p) => (p.score == null ? { ...p, score: DEFAULTS[p.key]?.[0] ?? 5, reason: DEFAULTS[p.key]?.[1] ?? p.reason, estimated: true } : p));
+  let sum = 0, w = 0;
+  for (const p of parts) { const wt = W[p.key] ?? p.weight ?? 0; sum += p.score * wt; w += wt; }
+  const overall = w ? Math.round((sum / w) * 10) / 10 : r.scores.overall;
+  return { ...r, scores: { ...r.scores, parts, overall }, analysis: { ...r.analysis, score: overall } };
+}
+function withCrime(r, crime) {
+  if (!r?.scores?.parts || !crime) return r;
+  const month = crime.month ? ` in ${new Date(crime.month + '-01').toLocaleString('en-GB', { month: 'long', year: 'numeric' })}` : '';
+  const parts = r.scores.parts.map((p) => (p.key === 'safety'
+    ? { ...p, score: safetyFrom(crime), estimated: false, reason: `${crime.total.toLocaleString('en-GB')} crimes reported within ${crime.radius}${month} · ${crime.violent} violent` }
+    : p));
+  return rescore({ ...r, crime, scores: { ...r.scores, parts } });
+}
+
 // A score for every section.
 const partScore = (r, k) => r?.scores?.parts?.find((p) => p.key === k)?.score ?? null;
 const tripScore = (c) => {
@@ -123,7 +149,21 @@ export default function Home() {
   const [compare, setCompare] = useState(null);
   const fileRef = useRef(null);
 
-  useEffect(() => { setPlaces(load('doorstep:places', [])); const h = load('doorstep:history', []).map(migrate); setHistory(h); save('doorstep:history', h); }, []);
+  useEffect(() => {
+    setPlaces(load('doorstep:places', []));
+    const h = load('doorstep:history', []).map(migrate).map(rescore);
+    setHistory(h); save('doorstep:history', h);
+    // Backfill real crime data for flats checked before Safety existed.
+    h.filter((x) => !x.crime && x.location).forEach(async (x) => {
+      try {
+        const res = await fetch('/api/crime', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lat: x.location.lat, lng: x.location.lng }) });
+        if (!res.ok) return;
+        const crime = await res.json();
+        setHistory((prev) => { const nh = prev.map((y) => (y.id === x.id ? withCrime(y, crime) : y)); save('doorstep:history', nh); return nh; });
+        setResult((cur) => (cur?.id === x.id ? withCrime(cur, crime) : cur));
+      } catch {}
+    });
+  }, []);
   useEffect(() => {
     if (!busy) return;
     setStep(0);
@@ -165,9 +205,10 @@ export default function Home() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text, image: override ? null : image && { data: image.data, type: image.type }, places: (placesOverride || places).map(({ label, lat, lng, color }) => ({ label, lat, lng, color })) }),
       });
-      const j = await r.json();
+      let j = await r.json();
       if (!r.ok) throw new Error(j.error || 'Something went wrong');
       j._v = 2;
+      j = rescore(j);
       setResult(j);
       const h = [j, ...history.filter((x) => x.id !== j.id)].slice(0, 8);
       setHistory(h); save('doorstep:history', h);
@@ -290,7 +331,7 @@ export default function Home() {
                 <div className="hist-row" key={h.id}>
                 <input type="checkbox" className="pick" aria-label="Select to compare" checked={picked.includes(h.id)}
                   onChange={() => setPicked((p) => (p.includes(h.id) ? p.filter((x) => x !== h.id) : [...p, h.id].slice(-2)))} />
-                <button className={`hist ${result?.id === h.id ? 'on' : ''}`} onClick={() => { setResult(migrate(h)); setErr(''); }}>
+                <button className={`hist ${result?.id === h.id ? 'on' : ''}`} onClick={() => { setResult(rescore(migrate(h))); setErr(''); }}>
                   <span className={`score-chip s${Math.round((h.scores?.overall ?? h.analysis?.score ?? 5) / 3.4)}`}>{h.scores?.overall ?? h.analysis?.score ?? '–'}</span>
                   <span className="hist-main">
                     <b>{rentTitle(h.listing)} <span className="muted small" style={{ fontWeight: 400 }}>{rentSub(h.listing)}</span></b>
@@ -405,6 +446,7 @@ function Report({ r, copied, setCopied, onClose, onJourney }) {
               <div className="part-top">
                 <b>{p.label}</b>
                 <span className="muted small">{Math.round(p.weight * 100)}%</span>
+                {p.estimated && <span className="est">est.</span>}
                 <span className="part-score">{p.score != null ? p.score.toFixed(1) : '—'}</span>
               </div>
               <div className="bar"><i style={{ width: `${(p.score ?? 0) * 10}%`, background: p.score == null ? 'transparent' : p.score >= 7.5 ? '#06D6A0' : p.score >= 5 ? '#FFD166' : '#FF5D73' }} /></div>
