@@ -18,6 +18,33 @@ Deposit: 7 weeks. Council tax: ask agent. Viewings highly recommended — won't 
 
 const STEPS = ['Reading the listing…', 'Finding it on the map…', 'Checking your commutes on TfL…', 'Hunting for red flags…', 'Writing your viewing questions…'];
 
+// Upgrade flats saved before rent was normalised: work out the monthly total
+// (per-room price × bedrooms) and recompute the value + overall scores.
+const W = { commute: 0.4, value: 0.25, safety: 0.15, transport: 0.1, listing: 0.1 };
+function migrate(r) {
+  const L = r?.listing;
+  if (!L || L.total_pcm != null || !L.price_pcm) return r;
+  const beds = Number(L.bedrooms) || 1;
+  const text = [L.price_text, L.property_type, L.description, ...(L.key_features || [])].join(' ').toLowerCase();
+  const saysPerRoom = /per room|per person|pppw|pppm|each room|per bedroom|price per|room in|house ?share/.test(text);
+  const bench = r.scores?.benchmark;
+  const implausiblyCheap = beds >= 2 && bench && L.price_pcm < 0.45 * bench;
+  const perRoom = beds >= 2 && (saysPerRoom || implausiblyCheap);
+  const total = Math.round(perRoom ? L.price_pcm * beds : L.price_pcm);
+  const listing = { ...L, price_basis: perRoom ? 'per_room' : 'whole_property', total_pcm: total, per_room_pcm: Math.round(total / beds) };
+  let scores = r.scores;
+  if (scores?.parts && bench) {
+    const ratio = total / bench;
+    const v = Math.round(Math.max(0, Math.min(10, 10 - (ratio - 0.8) * 12.5)) * 10) / 10;
+    const pct = Math.round((ratio - 1) * 100);
+    const parts = scores.parts.map((p) => (p.key === 'value' ? { ...p, score: v, reason: `£${total.toLocaleString('en-GB')}/month total vs ~£${bench.toLocaleString('en-GB')} typical (${pct > 0 ? '+' : ''}${pct}%)` } : p));
+    let sum = 0, w = 0;
+    for (const p of parts) if (p.score != null) { const wt = W[p.key] ?? p.weight ?? 0; sum += p.score * wt; w += wt; }
+    scores = { ...scores, parts, overall: w ? Math.round((sum / w) * 10) / 10 : scores.overall };
+  }
+  return { ...r, listing, scores, analysis: { ...r.analysis, score: scores?.overall ?? r.analysis?.score } };
+}
+
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
@@ -67,7 +94,7 @@ export default function Home() {
   const [compare, setCompare] = useState(null);
   const fileRef = useRef(null);
 
-  useEffect(() => { setPlaces(load('doorstep:places', [])); setHistory(load('doorstep:history', [])); }, []);
+  useEffect(() => { setPlaces(load('doorstep:places', [])); const h = load('doorstep:history', []).map(migrate); setHistory(h); save('doorstep:history', h); }, []);
   useEffect(() => {
     if (!busy) return;
     setStep(0);
@@ -233,7 +260,7 @@ export default function Home() {
                 <div className="hist-row" key={h.id}>
                 <input type="checkbox" className="pick" aria-label="Select to compare" checked={picked.includes(h.id)}
                   onChange={() => setPicked((p) => (p.includes(h.id) ? p.filter((x) => x !== h.id) : [...p, h.id].slice(-2)))} />
-                <button className={`hist ${result?.id === h.id ? 'on' : ''}`} onClick={() => { setResult(h); setErr(''); }}>
+                <button className={`hist ${result?.id === h.id ? 'on' : ''}`} onClick={() => { setResult(migrate(h)); setErr(''); }}>
                   <span className={`score-chip s${Math.round((h.scores?.overall ?? h.analysis?.score ?? 5) / 3.4)}`}>{h.scores?.overall ?? h.analysis?.score ?? '–'}</span>
                   <span className="hist-main">
                     <b>{rentTitle(h.listing)} <span className="muted small" style={{ fontWeight: 400 }}>{rentSub(h.listing)}</span></b>
