@@ -151,7 +151,7 @@ export async function POST(req) {
 LOCATION: ${loc.ward ? loc.ward + ', ' : ''}${loc.borough || 'London'} (located to ${loc.precision} precision)
 AREA RENT ANCHOR: ${anchor ? `${loc.borough} average £${anchor}/month across all property types` : `London average £${LONDON_AVERAGE}/month across all property types`} (ONS)
 CRIME (police.uk, within ${crime?.radius || '1 mile'}, ${crime?.month || 'latest month'}): ${crime ? `${crime.total} reported, ${crime.violent} violent/robbery; top: ${crime.top.map((t) => `${t.name} ${t.count}`).join(', ')}` : 'unavailable'}
-NEAREST SUPERMARKETS: ${supermarkets.map((m) => `${m.name} ${m.walk} min walk`).join('; ') || 'none found within ~1.3 km'}
+NEAREST SUPERMARKETS: ${supermarkets == null ? 'lookup unavailable (do not comment on shops)' : supermarkets.map((m) => `${m.name} ${m.walk} min walk`).join('; ') || 'none found within ~1.3 km'}
 NEAREST STATIONS: ${stations.map((s) => `${s.name} ${s.walk} min walk (${s.lines.join(', ')})`).join('; ') || 'unknown'}
 COMMUTES (weekday, arriving 8:45): ${commutes.map((c) => `${c.label}: ${c.minutes} min via ${c.route}${c.walkMinutes ? `, walk ${c.walkMinutes} min` : ''}${c.cycleMinutes ? `, cycle ${c.cycleMinutes} min` : ''}`).join('; ') || 'renter added no places'}`,
         },
@@ -175,6 +175,7 @@ COMMUTES (weekday, arriving 8:45): ${commutes.map((c) => `${c.label}: ${c.minute
   const parts = { commute: c?.score ?? null, value: v?.score ?? null, safety, transport: t.score, listing: listingScore };
   const total = overall(parts);
   const pct = v ? Math.round((v.ratio - 1) * 100) : null;
+  if (analysis.benchmark_note) analysis.benchmark_note = analysis.benchmark_note.replace(/^(a |the )?typical\s+/i, '');
   const scores = {
     overall: total,
     weights: WEIGHTS,

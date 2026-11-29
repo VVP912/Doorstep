@@ -328,10 +328,10 @@ function ScoreRing({ score }) {
   const color = s >= 7.5 ? '#06D6A0' : s >= 5 ? '#FFD166' : '#FF5D73';
   return (
     <svg width="68" height="68" viewBox="0 0 68 68" className="ring">
-      <circle cx="34" cy="34" r="26" fill="none" stroke="rgba(255,255,255,.1)" strokeWidth="7" />
+      <circle cx="34" cy="34" r="26" fill="none" stroke="rgba(20,20,40,.1)" strokeWidth="7" />
       <circle cx="34" cy="34" r="26" fill="none" stroke={color} strokeWidth="7" strokeLinecap="round"
         strokeDasharray={`${(C * s) / 10} ${C}`} transform="rotate(-90 34 34)" className="ring-arc" />
-      <text x="34" y="40" textAnchor="middle" fontSize="20" fontWeight="700" fill="#fff">{s}</text>
+      <text x="34" y="40" textAnchor="middle" fontSize="20" fontWeight="700" fill="#1d1b2e">{s}</text>
     </svg>
   );
 }
@@ -365,10 +365,10 @@ function Report({ r, copied, setCopied, onClose, onJourney }) {
         📍 {L.address || 'Address not given'}
         {r.location.precision === 'area' && <span className="muted small"> (approximate: listing only gives the area)</span>}
       </div>
-      <p className="reason">{A.summary}</p>
+      <div className="block c-cream"><div className="section-title">The verdict</div><p className="reason" style={{ margin: 0 }}>{A.summary}</p></div>
 
       {r.scores?.parts && (
-        <div className="block">
+        <div className="block c-lilac">
           <div className="section-title">How it scores</div>
           {r.scores.parts.map((p) => (
             <div className="part" key={p.key}>
@@ -386,7 +386,7 @@ function Report({ r, copied, setCopied, onClose, onJourney }) {
       )}
 
       {r.commutes.length > 0 && (
-        <div className="block">
+        <div className="block c-sky">
           <div className="section-title">Your commutes <span className="muted small">· weekday, arriving 8:45</span></div>
           {r.commutes.map((c, i) => <TripRow key={c.label} c={c} i={i} maxMin={maxMin} />)}
           {A.commute_take && <p className="muted small" style={{ margin: '6px 0 0' }}>{A.commute_take}</p>}
@@ -396,7 +396,7 @@ function Report({ r, copied, setCopied, onClose, onJourney }) {
       <JourneyCheck r={r} onJourney={onJourney} maxMin={maxMin} />
 
       {r.stations?.length > 0 && (
-        <div className="block">
+        <div className="block c-periwinkle">
           <div className="section-title">Nearest stations</div>
           {r.stations.map((s) => (
             <div className="station" key={s.name}><b>{s.name}</b><span className="muted small">{s.walk} min walk · {s.lines.join(', ')}</span></div>
@@ -405,7 +405,7 @@ function Report({ r, copied, setCopied, onClose, onJourney }) {
       )}
 
       {r.crime && (
-        <div className="block">
+        <div className="block c-peach">
           <div className="section-title">Crime nearby <span className="muted small">· police.uk</span></div>
           <div className="crime-row">
             <div className="stat"><b>{r.crime.total.toLocaleString('en-GB')}</b><span>crimes within {r.crime.radius}{r.crime.month ? `, ${new Date(r.crime.month + '-01').toLocaleString('en-GB', { month: 'short', year: 'numeric' })}` : ''}</span></div>
@@ -418,10 +418,10 @@ function Report({ r, copied, setCopied, onClose, onJourney }) {
         </div>
       )}
 
-      {r.supermarkets && (
-        <div className="block">
+      {r.supermarkets !== undefined && (
+        <div className="block c-mint">
           <div className="section-title">Nearest supermarkets</div>
-          {r.supermarkets.length ? r.supermarkets.map((m) => (
+          {r.supermarkets == null ? <div className="muted small">Couldn’t load shop data just now.</div> : r.supermarkets.length ? r.supermarkets.map((m) => (
             <div className="station shop" key={m.name + m.lat}>
               <span className="shop-dot" />
               <b>{m.name}</b>
@@ -433,13 +433,14 @@ function Report({ r, copied, setCopied, onClose, onJourney }) {
 
       {A.price_check && (
         <div className={`price ${priceClass}`}>
+          <div className="section-title">Price check</div>
           <b>{A.price_check.label}</b>
           <span>{A.price_check.detail}</span>
         </div>
       )}
 
       {A.red_flags?.length > 0 && (
-        <div className="block">
+        <div className="block c-rose">
           <div className="section-title">Red flags</div>
           {A.red_flags.map((f) => (
             <div className="flag bad" key={f.title}><b>{f.title}</b><span>{f.detail}</span></div>
@@ -447,7 +448,7 @@ function Report({ r, copied, setCopied, onClose, onJourney }) {
         </div>
       )}
       {A.good_signs?.length > 0 && (
-        <div className="block">
+        <div className="block c-green">
           <div className="section-title">Good signs</div>
           {A.good_signs.map((f) => (
             <div className="flag good" key={f.title}><b>{f.title}</b><span>{f.detail}</span></div>
@@ -455,7 +456,7 @@ function Report({ r, copied, setCopied, onClose, onJourney }) {
         </div>
       )}
       {A.questions?.length > 0 && (
-        <div className="block">
+        <div className="block c-butter">
           <div className="section-title" style={{ display: 'flex', justifyContent: 'space-between' }}>
             Ask at the viewing
             <button className="linkish" style={{ margin: 0 }} onClick={copyQuestions}>{copied ? 'Copied ✓' : 'Copy'}</button>
@@ -483,6 +484,8 @@ function TripRow({ c, i, maxMin }) {
         <div className="c-top"><b>{c.label}</b><span className="c-min">{c.minutes} min</span></div>
         <div className="bar"><i style={{ width: `${Math.min(100, (c.minutes / maxMin) * 100)}%`, background: c.color, animationDelay: `${i * 80}ms` }} /></div>
         <div className="muted small">{c.route}{c.fare ? ` · £${c.fare.toFixed(2)}` : ''}{c.source === 'estimate' ? ' (TfL unavailable, estimate)' : ''}</div>
+        {Number.isFinite(c.walkMinutes) && c.walkMinutes + 3 < c.minutes && <div className="hint-fast">Walking is quicker: {c.walkMinutes} min</div>}
+        {!(Number.isFinite(c.walkMinutes) && c.walkMinutes + 3 < c.minutes) && Number.isFinite(c.cycleMinutes) && c.cycleMinutes + 5 < c.minutes && <div className="hint-fast">Cycling is quicker: {c.cycleMinutes} min</div>}
         <div className="modes">
           <span className="mode">🚇 {c.minutes}m</span>
           {Number.isFinite(c.walkMinutes) && <span className={`mode ${c.walkMinutes <= c.minutes ? 'best' : ''}`}>🚶 {c.walkMinutes}m</span>}
@@ -510,7 +513,7 @@ function JourneyCheck({ r, onJourney, maxMin }) {
     setBusy(false);
   }
   return (
-    <div className="block">
+    <div className="block c-aqua">
       <div className="section-title">How long to…?</div>
       {(r.extras || []).map((x, i) => <TripRow key={x.label + i} c={x} i={i} maxMin={Math.max(maxMin, x.minutes)} />)}
       <form className="journey-form" onSubmit={go}>

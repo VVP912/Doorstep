@@ -302,3 +302,56 @@ a.badge { text-decoration: none; color: var(--gold); }
 .cmp-pc { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .spinner.inline { display: inline-block; width: 14px; height: 14px; border-width: 2px; vertical-align: -2px; margin-right: 6px; }
 @media (max-width: 640px) { .cmp-grid { grid-template-columns: 96px minmax(0,1fr) minmax(0,1fr); } .cmp-pc { grid-template-columns: 1fr; } }
+
+/* ============================ Report v3: light card, pastel sections == */
+.report {
+  background: #fbfaf7; color: #1d1b2e; border: 1px solid rgba(0,0,0,.06);
+  box-shadow: 0 24px 70px rgba(0,0,0,.45); backdrop-filter: none; -webkit-backdrop-filter: none;
+  --muted: rgba(29,27,46,.62); --line: rgba(29,27,46,.1); --text: #1d1b2e;
+}
+.report .muted { color: rgba(29,27,46,.62); }
+.report h3 { color: #1d1b2e; }
+.report .kicker { color: #4f46e5; font-family: var(--font); font-size: 13px; letter-spacing: 0; text-transform: none; font-weight: 700; }
+.report .close { background: rgba(0,0,0,.06); color: #1d1b2e; }
+.report .hero-img + .report-head { padding-top: 16px; }
+.report .block, .report .price {
+  margin-top: 12px; padding: 14px 16px; border-radius: 16px; border: 1px solid transparent;
+}
+.report .section-title {
+  font-family: var(--font); font-size: 15px; font-weight: 700; letter-spacing: 0; text-transform: none;
+  margin: 0 0 10px; opacity: 1;
+}
+.report .section-title .muted { font-weight: 500; }
+.c-cream      { background: #f4f1ea; }                 .c-cream .section-title      { color: #6b5b3e; }
+.c-lilac      { background: #efeafd; }                 .c-lilac .section-title      { color: #5b3fc4; }
+.c-sky        { background: #e6f1fd; }                 .c-sky .section-title        { color: #1f5fa8; }
+.c-aqua       { background: #e2f6f6; }                 .c-aqua .section-title       { color: #11706f; }
+.c-periwinkle { background: #eaedfc; }                 .c-periwinkle .section-title { color: #3c4bb0; }
+.c-peach      { background: #fdeee2; }                 .c-peach .section-title      { color: #b0541c; }
+.c-mint       { background: #e4f6ec; }                 .c-mint .section-title       { color: #1d7a4c; }
+.c-rose       { background: #fde9ec; }                 .c-rose .section-title       { color: #b4233f; }
+.c-green      { background: #e6f5e9; }                 .c-green .section-title      { color: #24763a; }
+.c-butter     { background: #fdf6d8; }                 .c-butter .section-title     { color: #8a6a00; }
+.report .price.good { background: #e4f6ec; } .report .price.good .section-title, .report .price.good b { color: #1d7a4c; }
+.report .price.ok   { background: #fdf6d8; } .report .price.ok .section-title,   .report .price.ok b   { color: #8a6a00; }
+.report .price.warn { background: #fdeee2; } .report .price.warn .section-title, .report .price.warn b { color: #b0541c; }
+.report .price.bad  { background: #fde9ec; } .report .price.bad .section-title,  .report .price.bad b  { color: #b4233f; }
+.report .reason { color: #2a2840; }
+.report .bar { background: rgba(29,27,46,.09); }
+.report .flag { background: rgba(255,255,255,.7); border-left-width: 3px; color: #2a2840; }
+.report .flag.bad { border-color: #e0566f; } .report .flag.good { border-color: #2fae6b; }
+.report .flag b { color: #1d1b2e; }
+.report .station { border-bottom-color: rgba(29,27,46,.08); }
+.report .stat { background: rgba(255,255,255,.75); border-color: rgba(29,27,46,.06); }
+.report .stat b { color: #1d1b2e; }
+.report .mode { background: rgba(255,255,255,.8); border-color: rgba(29,27,46,.1); color: #1d1b2e; }
+.report .mode.best { background: #dff5e8; border-color: #7fd3a5; }
+.report .badge { background: rgba(29,27,46,.06); color: rgba(29,27,46,.7); }
+.report a.badge { color: #4f46e5; }
+.report .linkish { color: #4f46e5; }
+.report .input { background: #fff; color: #1d1b2e; border-color: rgba(29,27,46,.14); }
+.report .input::placeholder { color: rgba(29,27,46,.4); }
+.report .part-top .part-score { color: #1d1b2e; }
+.report .qs { color: #2a2840; }
+.report .addr { color: #2a2840; }
+.hint-fast { display: inline-block; margin-top: 6px; font-size: 12px; font-weight: 600; color: #1d7a4c; background: #dff5e8; padding: 3px 8px; border-radius: 99px; }
