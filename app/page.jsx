@@ -85,6 +85,16 @@ function withCrime(r, crime) {
   return rescore({ ...r, crime, scores: { ...r.scores, parts } });
 }
 
+function withCommutes(r, commutes) {
+  if (!r?.scores?.parts || !commutes?.length) return r;
+  const best = commutes.map((c) => Math.min(...[c.minutes, c.walkMinutes, c.cycleMinutes].filter(Number.isFinite)));
+  const avg = Math.round(best.reduce((a, b) => a + b, 0) / best.length);
+  const parts = r.scores.parts.map((p) => (p.key === 'commute'
+    ? { ...p, score: clamp10(10 - (avg - 20) / 4), estimated: false, reason: `Average ${avg} min to your places (fastest way for each)` }
+    : p));
+  return rescore({ ...r, commutes, scores: { ...r.scores, parts } });
+}
+
 // A score for every section.
 const partScore = (r, k) => r?.scores?.parts?.find((p) => p.key === k)?.score ?? null;
 const tripScore = (c) => {
@@ -153,6 +163,23 @@ export default function Home() {
     setPlaces(load('doorstep:places', []));
     const h = load('doorstep:history', []).map(migrate).map(rescore);
     setHistory(h); save('doorstep:history', h);
+    // Backfill real TfL commutes for flats checked before any places were saved.
+    const pl = load('doorstep:places', []);
+    if (pl.length) {
+      h.filter((x) => !x.commutes?.length && x.location).forEach(async (x) => {
+        try {
+          const commutes = (await Promise.all(pl.map(async (p) => {
+            const res = await fetch('/api/journey', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ from: { lat: x.location.lat, lng: x.location.lng }, q: p.where || p.label }) });
+            if (!res.ok) return null;
+            const j = await res.json();
+            return { ...j, label: p.label, color: p.color };
+          }))).filter(Boolean);
+          if (!commutes.length) return;
+          setHistory((prev) => { const nh = prev.map((y) => (y.id === x.id ? withCommutes(y, commutes) : y)); save('doorstep:history', nh); return nh; });
+          setResult((cur) => (cur?.id === x.id ? withCommutes(cur, commutes) : cur));
+        } catch {}
+      });
+    }
     // Backfill real crime data for flats checked before Safety existed.
     h.filter((x) => !x.crime && x.location).forEach(async (x) => {
       try {
